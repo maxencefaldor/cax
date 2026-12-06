@@ -141,8 +141,9 @@ class ParticleLifePerceive(Perceive[ParticleLifeState, ParticleLifePerception]):
         # is masked (the where-NaN trap, see cax.utils.numerics).
         distance = safe_norm(pos_diff, axis=-1)
         is_other = ~jnp.eye(num_particles, dtype=bool)
+        is_separated = is_other & (distance > 0.0)
         direction_norm = safe_divide(
-            pos_diff, distance[..., None], where=is_other[..., None]
+            pos_diff, distance[..., None], where=is_separated[..., None]
         )
 
         # Calculate forces

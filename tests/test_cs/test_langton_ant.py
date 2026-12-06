@@ -170,3 +170,21 @@ def test_langton_ant_render_multicolor() -> None:
     image = langton_ant.render(state)
     assert image.shape == (8, 8, 3)
     assert image.dtype == jnp.uint8
+
+
+def test_langton_ant_render_single_color() -> None:
+    """Test that render handles a single-color rule without dividing by zero."""
+    turns = jnp.array([1], dtype=jnp.int32)
+    langton_ant = LangtonAnt(turns=turns)
+
+    grid = jnp.zeros((4, 4, 1), dtype=jnp.float32)
+    state = LangtonAntState(
+        grid=grid,
+        position=jnp.array([2, 2], dtype=jnp.int32),
+        direction=jnp.array(0, dtype=jnp.int32),
+    )
+
+    image = langton_ant.render(state)
+    assert image.shape == (4, 4, 3)
+    assert image.dtype == jnp.uint8
+    assert jnp.array_equal(image, jnp.zeros((4, 4, 3), dtype=jnp.uint8))

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 import jax
 import jax.numpy as jnp
+import optax
 from flax import nnx
 from jax import Array
 
@@ -292,8 +293,7 @@ def binary_cross_entropy_with_logits(logits: Array, labels: Array) -> Array:
         Summed Binary Cross-Entropy loss over the last dimension.
 
     """
-    logits = jax.nn.log_sigmoid(logits)
-    return -jnp.sum(labels * logits + (1.0 - labels) * jnp.log(-jnp.expm1(logits)))
+    return jnp.sum(optax.sigmoid_binary_cross_entropy(logits, labels))
 
 
 @nnx.jit

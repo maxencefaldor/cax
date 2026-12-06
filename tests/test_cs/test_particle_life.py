@@ -49,3 +49,35 @@ def test_particle_life_gradient_is_finite() -> None:
 
     grad = jax.grad(loss)(position)
     assert jnp.isfinite(grad).all()
+
+
+def test_particle_life_coincident_particles_are_finite() -> None:
+    """Test that overlapping distinct particles avoid 0/0 NaN values and gradients."""
+    import jax.numpy as jnp
+
+    from cax.cs.particle_life import ParticleLifePerceive, ParticleLifeState
+
+    attraction_matrix = jnp.array([[1.0]])
+    perceive = ParticleLifePerceive(attraction_matrix=attraction_matrix)
+
+    position = jnp.array([[0.25, 0.25], [0.25, 0.25], [0.5, 0.5]])
+    class_id = jnp.zeros((3,), dtype=jnp.int32)
+    velocity = jnp.zeros((3, 2))
+
+    perception = perceive(
+        ParticleLifeState(class_id=class_id, position=position, velocity=velocity)
+    )
+    assert jnp.isfinite(perception.acceleration).all()
+
+    grad = jax.grad(
+        lambda current_position: jnp.sum(
+            perceive(
+                ParticleLifeState(
+                    class_id=class_id,
+                    position=current_position,
+                    velocity=velocity,
+                )
+            ).acceleration
+        )
+    )(position)
+    assert jnp.isfinite(grad).all()

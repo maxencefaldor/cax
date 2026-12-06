@@ -114,7 +114,7 @@ class LangtonAnt(ComplexSystem[LangtonAntState, Array]):
         """
         num_colors = self.update.turns.shape[0]
 
-        if num_colors == 2:
+        if num_colors <= 2:
             rgb = jnp.repeat(state.grid, 3, axis=-1)
         else:
             visited = state.grid[..., 0:1] > 0

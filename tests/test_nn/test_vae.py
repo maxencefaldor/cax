@@ -88,6 +88,20 @@ def test_binary_cross_entropy_with_logits() -> None:
     assert bce >= 0
 
 
+def test_binary_cross_entropy_with_logits_extreme_logits() -> None:
+    """Test that BCE value and gradient stay finite and exact at extremes and zero."""
+    logits = jnp.array([-100.0, 0.0, 100.0])
+    labels = jnp.array([0.0, 0.25, 1.0])
+    bce = binary_cross_entropy_with_logits(logits, labels)
+    assert jnp.isfinite(bce)
+    assert jnp.isclose(bce, jnp.log(2.0), atol=1e-6)
+
+    grad = jax.grad(binary_cross_entropy_with_logits)(logits, labels)
+    expected_grad = jax.nn.sigmoid(logits) - labels
+    assert jnp.isfinite(grad).all()
+    assert jnp.allclose(grad, expected_grad, atol=1e-6)
+
+
 def test_vae_loss() -> None:
     """Test the VAE loss calculation."""
     logits = jnp.array([[[-1.0, 0.0, 1.0]]])

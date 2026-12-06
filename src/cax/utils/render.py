@@ -9,6 +9,8 @@ from jax import Array
 
 from cax.core.perceive.kernels import HEX_BASIS
 
+from .numerics import safe_divide
+
 
 def rgba_to_rgb(array: Array) -> Array:
     """Convert a premultiplied RGBA image to RGB by alpha compositing over white.
@@ -60,7 +62,7 @@ def rgb_to_hsv(rgb: Array) -> Array:
     v = maxc
     deltac = maxc - minc
 
-    s = jnp.where(maxc != 0, deltac / maxc, 0)
+    s = safe_divide(deltac, maxc, where=maxc != 0)
 
     deltac = jnp.where(deltac == 0, 1, deltac)  # Avoid division by zero
 

@@ -1,5 +1,6 @@
 """Tests for rendering utility functions."""
 
+import jax
 import jax.numpy as jnp
 import pytest
 from jax import Array
@@ -89,6 +90,13 @@ def test_rgb_hsv_conversion(rgb_input: Array, expected_hsv: Array) -> None:
     rgb_result = hsv_to_rgb(expected_hsv)
     assert rgb_result.shape == rgb_input.shape
     assert jnp.allclose(rgb_result, rgb_input, atol=1e-6)
+
+
+def test_rgb_to_hsv_black_pixel_gradient_is_finite() -> None:
+    """Test that differentiating rgb_to_hsv at black produces no NaN."""
+    black = jnp.array([0.0, 0.0, 0.0])
+    grad = jax.grad(lambda rgb: jnp.sum(rgb_to_hsv(rgb)))(black)
+    assert jnp.isfinite(grad).all()
 
 
 @pytest.mark.parametrize(
