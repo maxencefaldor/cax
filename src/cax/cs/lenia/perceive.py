@@ -96,6 +96,7 @@ class LeniaPerceive(Perceive[Array, Array]):
 
     def _kernel_fft(self, rule_params: LeniaRuleParams) -> Array:
         """Compute the kernel fft based on the kernel function and rules parameters."""
+
         # Wrapped integer lags centered at index 0, symmetric for both even and
         # odd spatial dimensions (matching fftfreq * dim without float division error).
         def _wrapped_axis(size: int) -> Array:

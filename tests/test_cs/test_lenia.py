@@ -252,8 +252,10 @@ def test_metrics_fn_extinct_and_uniform_grids_are_finite() -> None:
     assert jnp.isfinite(extinct_metrics["center_of_mass"]).all()
 
     grad_extinct = jax.grad(
-        lambda state: metrics_fn(state, R=5)["concentration"]
-        + jnp.sum(metrics_fn(state, R=5)["center_of_mass"])
+        lambda state: (
+            metrics_fn(state, R=5)["concentration"]
+            + jnp.sum(metrics_fn(state, R=5)["center_of_mass"])
+        )
     )(extinct)
     assert jnp.isfinite(grad_extinct).all()
 
@@ -261,7 +263,9 @@ def test_metrics_fn_extinct_and_uniform_grids_are_finite() -> None:
     uniform_metrics = metrics_fn(uniform, R=5)
     assert jnp.isclose(uniform_metrics["concentration"], 0.0, atol=1e-6)
     grad_uniform = jax.grad(
-        lambda state: metrics_fn(state, R=5)["concentration"]
-        + jnp.sum(metrics_fn(state, R=5)["center_of_mass"])
+        lambda state: (
+            metrics_fn(state, R=5)["concentration"]
+            + jnp.sum(metrics_fn(state, R=5)["center_of_mass"])
+        )
     )(uniform)
     assert jnp.isfinite(grad_uniform).all()
