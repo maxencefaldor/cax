@@ -3,6 +3,23 @@
 All notable changes to CAX are documented here.
 Versions follow [semantic versioning](https://semver.org): while CAX is pre-1.0, breaking changes raise the minor version.
 
+## 0.4.5
+
+### Fixed
+
+- `BoidsPolicy.alignment` computes velocity differences relative to the focal boid before taking the masked mean over perceived neighbors, matching `cohesion`.
+  An isolated moving boid now receives zero alignment force instead of braking against its own velocity.
+- `LeniaUpdate` normalizes kernel weights per target channel instead of globally across all kernels, matching the `LeniaNDKC` reference implementation and preserving the time scale `T` across channel counts.
+- `FlowLeniaUpdate` applies raw unnormalized kernel weights `h` instead of inheriting `LeniaUpdate`'s normalized weights, matching the Flow Lenia paper (`arXiv:2212.07906`) and the official `flowlenia.py` implementation.
+- `LeniaPerceive` uses wrapped symmetric integer lag coordinates so odd `spatial_dims` kernels stay reflection-symmetric, and guards zero-sum kernel normalization with `safe_divide`.
+- `metrics_fn` guards extinct and uniform grids with `safe_norm`, `safe_divide`, and double-`where` around `arctan2`, returning zero concentration with finite gradients instead of `nan`.
+- `ParticleLifePerceive` masks coincident distinct particles before dividing by distance to avoid zero-over-zero `nan` values and gradients.
+- `binary_cross_entropy_with_logits` delegates to `optax.sigmoid_binary_cross_entropy` so extreme logits remain finite with exact gradients everywhere.
+- `rgb_to_hsv` uses `safe_divide` when computing saturation so gradients at black pixels stay finite.
+- `LangtonAnt.render` handles single-color rules (`num_colors <= 2`) without dividing by zero.
+- Updated `examples/20_lenia.ipynb`, `examples/64_leniabreeder.ipynb`, `examples/65_lenia_grad.ipynb`, and `examples/66_lenia_grad_in_depth.ipynb` from `T = 1 / 3` to `T = 1` and refreshed their weight normalization notes.
+- Removed the stale `nnx.sow` markdown cell in `examples/00_getting_started.ipynb`.
+
 ## 0.4.4
 
 ### Changed
