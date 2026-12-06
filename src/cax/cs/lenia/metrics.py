@@ -8,6 +8,8 @@ centering in quality-diversity search loops.
 import jax.numpy as jnp
 from jax import Array
 
+from cax.utils import safe_divide, safe_norm
+
 
 def metrics_fn(state: Array, *, R: int) -> dict[str, Array]:
     """Compute spatial statistics of a Lenia state on a toroidal grid.
@@ -44,13 +46,25 @@ def metrics_fn(state: Array, *, R: int) -> dict[str, Array]:
         # Circular resultant: treats the axis as a periodic domain [0, 2*pi)
         angles = 2 * jnp.pi * jnp.arange(spatial_dim) / spatial_dim
         resultant = jnp.sum(mass_i * jnp.exp(1j * angles))
+        resultant_vector = jnp.stack(
+            [jnp.real(resultant), jnp.imag(resultant)], axis=-1
+        )
 
-        # Center of mass: argument of resultant mapped back to grid coordinates
-        center_i = (jnp.angle(resultant) % (2 * jnp.pi)) / (2 * jnp.pi) * spatial_dim
+        # Center of mass: argument of resultant mapped back to grid coordinates.
+        # Double-where keeps angle's gradient finite when resultant vanishes
+        # (extinct or uniform grid).
+        has_resultant = jnp.sum(jnp.square(resultant_vector)) > 0.0
+        safe_real = jnp.where(has_resultant, jnp.real(resultant), 1.0)
+        safe_imaginary = jnp.where(has_resultant, jnp.imag(resultant), 0.0)
+        angle = jnp.arctan2(safe_imaginary, safe_real)
+        center_i = (angle % (2 * jnp.pi)) / (2 * jnp.pi) * spatial_dim
         center_of_mass_grid_list.append(center_i)
 
-        # Concentration: mean resultant length (1 = point mass, 0 = uniform)
-        concentration_list.append(jnp.abs(resultant) / total_mass_grid)
+        # Concentration: mean resultant length (1 = point mass, 0 = uniform or extinct)
+        resultant_length = safe_norm(resultant_vector)
+        concentration_list.append(
+            safe_divide(resultant_length, total_mass_grid, where=total_mass_grid > 0.0)
+        )
 
     center_of_mass_grid = jnp.array(center_of_mass_grid_list)
     concentration = jnp.prod(jnp.array(concentration_list))

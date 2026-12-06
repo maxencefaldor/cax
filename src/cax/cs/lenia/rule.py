@@ -17,7 +17,8 @@ class LeniaRuleParams:
     Attributes:
         channel_source: Channel each kernel reads from.
         channel_target: Channel each kernel's growth is applied to.
-        weight: Kernel mixing weights, normalized by their sum before use.
+        weight: Kernel mixing weights (normalized per target channel in Lenia; raw
+            affinity scale ``h`` in Flow Lenia).
         kernel_params: Kernel parameters, one entry per kernel.
         growth_params: Growth parameters, one entry per kernel.
 

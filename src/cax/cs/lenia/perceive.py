@@ -13,6 +13,7 @@ import jax.numpy as jnp
 from jax import Array
 
 from cax.core.perceive import Perceive
+from cax.utils import safe_divide
 
 from .kernel import LeniaKernelParams, gaussian_kernel_fn
 from .rule import LeniaRuleParams
@@ -95,7 +96,14 @@ class LeniaPerceive(Perceive[Array, Array]):
 
     def _kernel_fft(self, rule_params: LeniaRuleParams) -> Array:
         """Compute the kernel fft based on the kernel function and rules parameters."""
-        x = jnp.mgrid[[slice(-dim // 2, dim // 2) for dim in self.spatial_dims]] / (  # ty: ignore[invalid-argument-type]
+        # Wrapped integer lags centered at index 0, symmetric for both even and
+        # odd spatial dimensions (matching fftfreq * dim without float division error).
+        def _wrapped_axis(size: int) -> Array:
+            indices = jnp.arange(size)
+            return jnp.where(indices < (size + 1) // 2, indices, indices - size)
+
+        axes = [_wrapped_axis(size) for size in self.spatial_dims]
+        x = jnp.stack(jnp.meshgrid(*axes, indexing="ij"), axis=0) / (
             self.state_scale * self.R
         )
         d = jnp.linalg.norm(x, axis=0)
@@ -106,15 +114,11 @@ class LeniaPerceive(Perceive[Array, Array]):
         )
 
         # Normalize kernel
-        kernel_normalized = kernel / jnp.sum(
-            kernel, axis=self.spatial_axes, keepdims=True
-        )
+        kernel_sum = jnp.sum(kernel, axis=self.spatial_axes, keepdims=True)
+        kernel_normalized = safe_divide(kernel, kernel_sum, where=kernel_sum > 0.0)
 
-        # Compute kernel fft
-        kernel_fft = jnp.fft.fftn(
-            jnp.fft.fftshift(kernel_normalized, axes=self.spatial_axes),
-            axes=self.spatial_axes,
-        )
+        # Compute kernel fft (already centered at index 0)
+        kernel_fft = jnp.fft.fftn(kernel_normalized, axes=self.spatial_axes)
 
         return kernel_fft
 

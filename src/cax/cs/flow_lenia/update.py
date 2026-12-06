@@ -19,6 +19,7 @@ from typing import override
 
 import jax
 import jax.numpy as jnp
+from flax import nnx
 from jax import Array
 
 from ..lenia.growth import LeniaGrowthParams, exponential_growth_fn
@@ -46,11 +47,9 @@ class FlowLeniaUpdate(LeniaUpdate):
         reintegration; the official implementation zero-pads them at the boundary,
         contradicting its own periodic domain. Away from the boundary the two are
         bitwise identical.
-    - Kernel weights are normalized to sum to one (Chan's Lenia convention, inherited
-        from LeniaUpdate's _growth); the reference uses raw h. Identical when sum(h) is
-        one. In Flow Lenia the scale of h is a real degree of freedom — it sets the
-        balance of affinity flow against the alpha-gated diffusion term — and can be
-        recovered by scaling the growth function.
+    - Kernel weights are applied unnormalized (raw ``h``), matching the paper
+        (Eq. 3) and official ``flowlenia.py`` where the magnitude of ``h`` scales the
+        affinity gradient ``nabla_U`` against the ``alpha``-gated diffusion gradient.
 
     """
 
@@ -88,9 +87,16 @@ class FlowLeniaUpdate(LeniaUpdate):
                 more localized flow, larger values produce smoother displacement fields.
 
         """
-        super().__init__(
-            channel_size=channel_size, T=T, growth_fn=growth_fn, rule_params=rule_params
-        )
+        self.channel_size = channel_size
+        self.T = T
+
+        # Raw weights h (unnormalized): in Flow Lenia the scale of h sets the balance
+        # of affinity flow nabla_U against diffusion -nabla_A (Plantec et al. 2023).
+        self.weight = rule_params.weight
+        self.reshape_kernel_to_channel = self._reshape_kernel_to_channel(rule_params)
+
+        self.growth_fn = growth_fn
+        self.growth_params = nnx.data(rule_params.growth_params)
 
         # Flow Lenia parameters
         self.theta_A = channel_size if theta_A is None else theta_A
@@ -120,7 +126,7 @@ class FlowLeniaUpdate(LeniaUpdate):
             flow-based advection and mass redistribution.
 
         """
-        # Affinity map U: Lenia's aggregated growth, reused from the parent update
+        # Affinity map U: raw weighted sum per target channel (Plantec et al. 2023)
         U = self._growth(perception)  # (*spatial_dims, channel_size)
 
         # Affinity gradient
@@ -145,6 +151,12 @@ class FlowLeniaUpdate(LeniaUpdate):
         state = self.apply_reintegration_tracking(state, F)
 
         return state
+
+    @override
+    def _growth(self, perception: Array) -> Array:
+        """Compute affinity map with unnormalized kernel weights h."""
+        G_k = self.weight * self.growth_fn(perception, self.growth_params)
+        return jnp.dot(G_k, self.reshape_kernel_to_channel)
 
     def apply_reintegration_tracking(self, state: Array, F: Array) -> Array:
         """Apply reintegration tracking to transport matter according to flow fields.

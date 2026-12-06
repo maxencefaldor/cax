@@ -14,6 +14,7 @@ from flax import nnx
 from jax import Array
 
 from cax.core.update import Update
+from cax.utils import safe_divide
 
 from .growth import LeniaGrowthParams, exponential_growth_fn
 from .rule import LeniaRuleParams
@@ -51,12 +52,17 @@ class LeniaUpdate(Update[Array, Array, Array]):
         self.channel_size = channel_size
         self.T = T
 
-        # Chan's multi-kernel convention ("Lenia and Expanded Universe", 2020): growth
-        # is the weighted AVERAGE of per-kernel growths, factors h_k / sum(h). Flow
-        # Lenia inherits this through _growth, where the reference uses raw h instead —
-        # see FlowLeniaUpdate's fidelity notes.
-        self.normalized_weight = rule_params.weight / jnp.sum(rule_params.weight)
         self.reshape_kernel_to_channel = self._reshape_kernel_to_channel(rule_params)
+
+        # Chan's multi-channel convention ("Lenia and Expanded Universe", 2020;
+        # Chakazul/Lenia LeniaNDKC.py): each target channel takes the weighted
+        # average of the kernels that write to it, h_k / sum(h over same target).
+        # FlowLeniaUpdate overrides _growth to use raw unnormalized weights h.
+        target_weight_sum = jnp.dot(rule_params.weight, self.reshape_kernel_to_channel)
+        kernel_denominator = target_weight_sum[rule_params.channel_target]
+        self.normalized_weight = safe_divide(
+            rule_params.weight, kernel_denominator, where=kernel_denominator > 0.0
+        )
 
         self.growth_fn = growth_fn
         self.growth_params = nnx.data(rule_params.growth_params)

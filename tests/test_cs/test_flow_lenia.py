@@ -1,5 +1,7 @@
 """Tests for Flow Lenia."""
 
+from dataclasses import replace
+
 import jax
 import jax.numpy as jnp
 import pytest
@@ -235,3 +237,64 @@ def test_flow_lenia_conserves_mass() -> None:
     # The algorithm conserves mass exactly; float32 summation drifts ~1.5e-7 per step.
     assert jnp.allclose(mass_before, mass_after, rtol=1e-4)
     assert jnp.min(state_final) >= 0.0
+
+
+def test_flow_lenia_uses_raw_kernel_weights() -> None:
+    """Test that FlowLenia uses unnormalized weights h, per Plantec et al. (2023)."""
+    from cax.cs.lenia.growth import exponential_growth_fn
+
+    rule_params = LeniaRuleParams(
+        channel_source=jnp.array([0, 1, 0, 2]),
+        channel_target=jnp.array([0, 0, 1, 2]),
+        weight=jnp.array([0.4, 1.2, 2.5, 0.3]),
+        kernel_params=LeniaKernelParams(
+            r=jnp.ones((4,)),
+            beta=jnp.ones((4, 1)),
+        ),
+        growth_params=LeniaGrowthParams(
+            mean=jnp.full((4,), 0.15),
+            std=jnp.full((4,), 0.05),
+        ),
+    )
+    flow_lenia = FlowLenia(
+        spatial_dims=(16, 16),
+        channel_size=3,
+        R=5,
+        T=5,
+        rule_params=rule_params,
+        dd=2,
+    )
+    perception = jax.random.uniform(jax.random.key(0), (16, 16, 4))
+    affinity = flow_lenia.update._growth(perception)
+
+    # Match erwanplantec/FlowLenia flowlenia.py: weighted sum per target channel.
+    per_kernel = (
+        exponential_growth_fn(perception, rule_params.growth_params)
+        * rule_params.weight
+    )
+    expected = jnp.stack(
+        [
+            per_kernel[..., 0] + per_kernel[..., 1],
+            per_kernel[..., 2],
+            per_kernel[..., 3],
+        ],
+        axis=-1,
+    )
+    assert jnp.allclose(affinity, expected, atol=1e-6)
+
+    # Unlike standard Lenia, scaling h scales nabla_U against diffusion -nabla_A.
+    scaled_flow_lenia = FlowLenia(
+        spatial_dims=(16, 16),
+        channel_size=3,
+        R=5,
+        T=5,
+        rule_params=replace(rule_params, weight=rule_params.weight * 5.0),
+        dd=2,
+    )
+    # Scale into the growth band (mean=0.15, std=0.05) so nabla_U is large.
+    state = 0.3 * jax.random.uniform(jax.random.key(1), (16, 16, 3))
+    assert not jnp.allclose(
+        flow_lenia(state, num_steps=1),
+        scaled_flow_lenia(state, num_steps=1),
+        atol=1e-2,
+    )
