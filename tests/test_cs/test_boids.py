@@ -52,3 +52,49 @@ def test_boid_policy_isolated_boid_is_finite() -> None:
 
     grad = jax.grad(loss)(position)
     assert jnp.isfinite(grad).all()
+
+
+def test_boid_policy_isolated_moving_boid_has_zero_acceleration() -> None:
+    """Test that an isolated moving boid experiences no brake or chatter."""
+    import jax.numpy as jnp
+
+    from cax.cs.boids import BoidsState
+
+    policy = BoidsPolicy(perception_radius=0.01, noise_scale=0.0, rngs=nnx.Rngs(0))
+
+    position = jnp.array([[0.1, 0.1], [0.6, 0.6]])
+    velocity = jnp.array([[0.3, -0.2], [-0.1, 0.4]])
+    state = BoidsState(position=position, velocity=velocity)
+
+    assert jnp.allclose(policy.alignment(state, 0), jnp.zeros(2))
+    acceleration = policy(state, 0)
+    assert jnp.allclose(acceleration, jnp.zeros(2))
+
+    velocity_grad = jax.grad(
+        lambda current_velocity: jnp.sum(
+            BoidsPolicy(
+                perception_radius=0.01, noise_scale=0.0, rngs=nnx.Rngs(0)
+            ).alignment(BoidsState(position=position, velocity=current_velocity), 0)
+        )
+    )(velocity)
+    assert jnp.isfinite(velocity_grad).all()
+    assert jnp.allclose(velocity_grad, jnp.zeros_like(velocity))
+
+
+def test_boid_policy_alignment_matches_neighbor_velocity() -> None:
+    """Test that alignment steers toward the mean velocity of neighbors."""
+    import jax.numpy as jnp
+
+    from cax.cs.boids import BoidsState
+
+    policy = BoidsPolicy(perception_radius=0.5, noise_scale=0.0, rngs=nnx.Rngs(0))
+
+    position = jnp.array([[0.5, 0.5], [0.55, 0.5]])
+    velocity = jnp.array([[1.0, 0.0], [0.0, 1.0]])
+    expected = jnp.array([-1.0, 1.0]) / jnp.sqrt(2.0)
+
+    assert jnp.allclose(
+        policy.alignment(BoidsState(position=position, velocity=velocity), 0),
+        expected,
+        atol=1e-6,
+    )

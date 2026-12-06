@@ -144,9 +144,10 @@ class BoidsPolicy(nnx.Module):
         # Only consider other boids within perception radius
         perception_mask = ~is_self & is_in_perception
 
-        # Calculate steering force
-        velocity_avg = self._masked_mean(state.velocity, perception_mask)
-        steer = velocity_avg - state.velocity[boid_idx]
+        # Calculate steering force relative to the boid's own velocity, so an
+        # isolated moving boid receives zero force rather than `-velocity`.
+        velocity_differences = state.velocity - state.velocity[boid_idx]
+        steer = self._masked_mean(velocity_differences, perception_mask)
 
         return self._normalize(steer)
 
