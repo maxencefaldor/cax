@@ -241,6 +241,24 @@ def test_lenia_zero_sum_kernel_is_finite() -> None:
     assert jnp.isfinite(lenia.update.normalized_weight).all()
 
 
+@pytest.mark.parametrize("shape", [(8, 10), (7, 9)])
+def test_center_state_is_invariant_to_translation(shape: tuple[int, int]) -> None:
+    """Fractional centers should round to the same pixel across a periodic edge."""
+    from cax.cs.lenia import center_state
+
+    # The brighter pixel is closest to the center of mass on both axes.
+    state = jnp.zeros((*shape, 2)).at[0, 0, 0].set(1.0).at[-1, 1, 1].set(0.25)
+    offsets = jnp.indices(shape).reshape(2, -1).T
+    expected = jnp.roll(state, (shape[0] // 2, shape[1] // 2), axis=(0, 1))
+
+    @jax.jit
+    @jax.vmap
+    def recenter(offset: jax.Array) -> jax.Array:
+        return center_state(jnp.roll(state, offset, axis=(0, 1)), R=3)
+
+    assert jnp.all(recenter(offsets) == expected)
+
+
 def test_metrics_fn_extinct_and_uniform_grids_are_finite() -> None:
     """Test that extinct and uniform grids avoid NaN values and gradients."""
     from cax.cs.lenia import metrics_fn

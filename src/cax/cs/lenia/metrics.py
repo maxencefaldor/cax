@@ -85,23 +85,21 @@ def center_state(state: Array, *, R: int) -> Array:
     """Center a Lenia state on its center of mass assuming toroidal topology.
 
     Uses the circular mean to find the center of mass in each spatial dimension,
-    then rolls the state so the center of mass is at the grid midpoint.
+    then rolls the nearest grid cell to the midpoint of each axis.
 
     Args:
         state: Lenia state array with shape `(*spatial_dims, channel_size)`.
         R: Kernel radius in grid units.
 
     Returns:
-        The state array rolled so that the center of mass is at the center of the grid.
+        The state rolled by whole cells, with all channels shifted together.
 
     """
     metrics = metrics_fn(state, R=R)
     center_of_mass_grid = metrics["center_of_mass_grid"]
     spatial_dims = state.shape[:-1]
-    shifts = jnp.stack(
-        [
-            (spatial_dims[i] // 2 - center_of_mass_grid[i]).astype(int)
-            for i in range(len(spatial_dims))
-        ]
-    )
+    # Truncating the shift toward zero biases opposite sides of the midpoint
+    # differently. Round the center to the nearest cell before translating it.
+    nearest = jnp.floor(center_of_mass_grid + 0.5).astype(int)
+    shifts = jnp.array(spatial_dims) // 2 - nearest
     return jnp.roll(state, shifts, axis=tuple(range(len(spatial_dims))))
