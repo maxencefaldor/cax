@@ -17,7 +17,7 @@ from cax.core import ComplexSystem
 from cax.utils import clip_and_uint8, render_array_with_channels_to_rgb
 
 from .growth import LeniaGrowthParams, exponential_growth_fn
-from .kernel import LeniaKernelParams, gaussian_kernel_fn
+from .kernel import LeniaKernelParams
 from .perceive import LeniaPerceive
 from .rule import LeniaRuleParams
 from .update import LeniaUpdate
@@ -34,7 +34,7 @@ class Lenia(ComplexSystem[Array, Array]):
         R: int,
         T: float,
         state_scale: float = 1.0,
-        kernel_fn: Callable[[Array, LeniaKernelParams], Array] = gaussian_kernel_fn,
+        kernel_fn: Callable[[Array, LeniaKernelParams], Array] | None = None,
         growth_fn: Callable[[Array, LeniaGrowthParams], Array] = exponential_growth_fn,
         rule_params: LeniaRuleParams,
     ):
@@ -49,8 +49,7 @@ class Lenia(ComplexSystem[Array, Array]):
             T: Time resolution controlling the temporal discretization. Higher values
                 produce smoother temporal dynamics with smaller update steps.
             state_scale: Scaling factor applied to state values.
-            kernel_fn: Callable that generates convolution kernels. Takes rule
-                parameters and returns kernel weights.
+            kernel_fn: Override the kernel selected by `rule_params.kernel_core`.
             growth_fn: Callable that maps neighborhood potential to growth values.
                 Defines how cells respond to their local environment.
             rule_params: Instance of LeniaRuleParams containing kernel and growth

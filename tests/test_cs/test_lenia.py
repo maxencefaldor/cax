@@ -61,10 +61,7 @@ def test_load_pattern_unknown_name() -> None:
 
 
 def test_orbium_survives() -> None:
-    """Test that the shipped Orbium survives 200 steps.
-
-    It should stay localized and keep a near-constant mass.
-    """
+    """Orbium stays localized and travels at its catalogue speed after settling."""
     from cax.cs.lenia import load_pattern, metrics_fn
 
     pattern, rule_params = load_pattern("Orbium")
@@ -72,15 +69,44 @@ def test_orbium_survives() -> None:
     lenia = Lenia(
         spatial_dims=(64, 64), channel_size=1, R=R, T=T, rule_params=rule_params
     )
-
     state = jnp.zeros((64, 64, 1)).at[22:42, 22:42].set(pattern)
-    mass_before = metrics_fn(state, R=R)["mass"]
+    _, states = lenia(state, num_steps=300, return_states=True)
 
-    state_final = lenia(state, num_steps=200)
-    metrics_final = metrics_fn(state_final, R=R)
+    # Use step 100 as the starting point for 200 displacements on the torus.
+    metrics = jax.vmap(lambda s: metrics_fn(s, R=R))(states[99:])
+    delta = jnp.diff(metrics["center_of_mass_grid"], axis=0)
+    size = jnp.array(state.shape[:2])
+    delta = (delta + size / 2) % size - size / 2
+    speed = jnp.linalg.norm(delta, axis=-1) * T / R
 
-    assert jnp.allclose(metrics_final["mass"], mass_before, rtol=0.1)
-    assert metrics_final["concentration"] > 0.5
+    assert float(metrics["mass"][1:].mean()) == pytest.approx(0.421, abs=0.002)
+    assert float(speed.mean()) == pytest.approx(0.473, abs=0.003)
+    assert metrics["concentration"].min() > 0.5
+
+
+def test_pattern_kernel_defaults_and_override() -> None:
+    """Gyrorbium uses bump4 unless overridden. Untagged patterns stay Gaussian."""
+    from cax.cs.lenia import exponential_kernel_fn, gaussian_kernel_fn, load_pattern
+
+    _, rule = load_pattern("Gyrorbium")
+    system = Lenia(spatial_dims=(32, 32), channel_size=1, R=13, T=10, rule_params=rule)
+    assert system.perceive.kernel_fn is exponential_kernel_fn
+
+    override = Lenia(
+        spatial_dims=(32, 32),
+        channel_size=1,
+        R=13,
+        T=10,
+        rule_params=rule,
+        kernel_fn=gaussian_kernel_fn,
+    )
+    assert override.perceive.kernel_fn is gaussian_kernel_fn
+
+    _, untagged = load_pattern("5N7KKM")
+    multi = Lenia(
+        spatial_dims=(32, 32), channel_size=3, R=12, T=1, rule_params=untagged
+    )
+    assert multi.perceive.kernel_fn is gaussian_kernel_fn
 
 
 def test_lenia_runs_in_3d() -> None:
@@ -119,6 +145,7 @@ def test_lenia_weights_normalize_per_target_channel() -> None:
     # Stack three independent copies of Orbium with different total weights per
     # target channel: each channel must evolve identically to the single-channel case.
     stacked_rule = LeniaRuleParams(
+        kernel_core=orbium_rule.kernel_core,
         channel_source=jnp.arange(3, dtype=jnp.int32),
         channel_target=jnp.arange(3, dtype=jnp.int32),
         weight=jnp.array([1.0, 2.5, 10.0]),

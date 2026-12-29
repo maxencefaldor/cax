@@ -15,8 +15,21 @@ from jax import Array
 from cax.core.perceive import Perceive
 from cax.utils import safe_divide
 
-from .kernel import LeniaKernelParams, gaussian_kernel_fn
+from .kernel import (
+    LeniaKernelParams,
+    exponential_kernel_fn,
+    gaussian_kernel_fn,
+    polynomial_kernel_fn,
+    rectangular_kernel_fn,
+)
 from .rule import LeniaRuleParams
+
+_KERNEL_FNS = {
+    "gaussian": gaussian_kernel_fn,
+    "exponential": exponential_kernel_fn,
+    "polynomial": polynomial_kernel_fn,
+    "rectangular": rectangular_kernel_fn,
+}
 
 
 class LeniaPerceive(Perceive[Array, Array]):
@@ -34,7 +47,7 @@ class LeniaPerceive(Perceive[Array, Array]):
         channel_size: int,
         R: int,
         state_scale: float = 1.0,
-        kernel_fn: Callable[[Array, LeniaKernelParams], Array] = gaussian_kernel_fn,
+        kernel_fn: Callable[[Array, LeniaKernelParams], Array] | None = None,
         rule_params: LeniaRuleParams,
     ):
         """Initialize Lenia perceive.
@@ -46,8 +59,7 @@ class LeniaPerceive(Perceive[Array, Array]):
             R: Space resolution defining the kernel radius. Larger values create wider
                 neighborhoods and smoother patterns.
             state_scale: Scaling factor applied to state values.
-            kernel_fn: Callable that generates convolution kernels. Takes rule
-                parameters and returns kernel weights.
+            kernel_fn: Override the kernel selected by `rule_params.kernel_core`.
             rule_params: Instance of LeniaRuleParams containing kernel and growth
                 parameters for each channel.
 
@@ -61,6 +73,13 @@ class LeniaPerceive(Perceive[Array, Array]):
 
         self.reshape_channel_to_kernel = self._reshape_channel_to_kernel(rule_params)
 
+        if kernel_fn is None:
+            try:
+                kernel_fn = _KERNEL_FNS[rule_params.kernel_core]
+            except KeyError as exc:
+                raise ValueError(
+                    f"Unknown kernel core: {rule_params.kernel_core}"
+                ) from exc
         self.kernel_fn = kernel_fn
         self.kernel_fft = self._kernel_fft(rule_params)
 
