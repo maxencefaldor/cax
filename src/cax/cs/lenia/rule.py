@@ -1,6 +1,6 @@
 """Lenia rule parameters module."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import jax
 from jax import Array
@@ -21,6 +21,8 @@ class LeniaRuleParams:
             affinity scale ``h`` in Flow Lenia).
         kernel_params: Kernel parameters, one entry per kernel.
         growth_params: Growth parameters, one entry per kernel.
+        kernel_core: Default Lenia kernel ("gaussian", "exponential", "polynomial"
+            or "rectangular"). Static so JAX transforms only the numeric parameters.
 
     """
 
@@ -29,3 +31,4 @@ class LeniaRuleParams:
     weight: Array
     kernel_params: LeniaKernelParams
     growth_params: LeniaGrowthParams
+    kernel_core: str = field(default="gaussian", metadata={"static": True})

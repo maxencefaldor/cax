@@ -34,6 +34,10 @@ __all__ = [
 def load_pattern(name: str) -> tuple[Array, LeniaRuleParams]:
     """Load a shipped pattern and the rule parameters that sustain it.
 
+    Orbium and Gyrorbium use the exponential core (bump4 in Chan's JavaScript
+    catalogue). Archives without a core retain the Gaussian default. Pass
+    `kernel_fn` to `Lenia` to override the pattern's choice.
+
     Args:
         name: Pattern name, one of `PATTERN_NAMES`.
 
@@ -53,6 +57,7 @@ def load_pattern(name: str) -> tuple[Array, LeniaRuleParams]:
         archive = np.load(file)
         pattern = jnp.asarray(archive["pattern"])
         rule_params = LeniaRuleParams(
+            kernel_core=str(archive.get("kernel_core", "gaussian")),
             channel_source=jnp.asarray(archive["channel_source"]),
             channel_target=jnp.asarray(archive["channel_target"]),
             weight=jnp.asarray(archive["weight"]),
